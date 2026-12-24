@@ -1,0 +1,31 @@
+{
+ "name": "Ventita",
+ "short_name": "Ventita",
+ "description": "Punto de venta para tu tiendita: escanea, cobra y lleva tu mercancía, tus fiados y tu caja desde el iPhone.",
+ "lang": "es-MX",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#ffffff",
+ "theme_color": "#ffffff",
+ "icons": [
+  {
+   "src": "icono-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icono-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icono-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
