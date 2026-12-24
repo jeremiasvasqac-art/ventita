@@ -10,7 +10,13 @@ const muestra=x=>{for(const e of D.querySelectorAll('#entra>[data-e]'))e.hidden=
 const el=h=>{const d=D.createElement('div');d.innerHTML=h;return d.firstElementChild};
 
 /* Safari y el icono de inicio guardan por separado: si no está instalada, solo se enseña cómo instalarla */
-if(!puesta){if(ios)navigator.serviceWorker?.register('sw.js').catch(()=>{});const u=navigator.userAgent;for(const e of D.querySelectorAll('.dentro'))e.hidden=!/FBAN|FBAV|Instagram|Messenger|musical_ly|TikTok|Bytedance|Snapchat|Twitter|Line\//.test(u);return muestra(ios?'pasos':/Android/.test(u)?'android':'otro')}
+if(!puesta){if(ios)navigator.serviceWorker?.register('sw.js').catch(()=>{});const u=navigator.userAgent;for(const e of D.querySelectorAll('.dentro'))e.hidden=!/FBAN|FBAV|Instagram|Messenger|musical_ly|TikTok|Bytedance|Snapchat|Twitter|Line\/|; wv\)/.test(u);
+ /* Chrome en "sitio de computadora" dice que es Linux: si es de tocar, es un Android */
+ const android=/Android/.test(u)||/Linux/.test(u)&&navigator.maxTouchPoints>0,aqui=location.href.split(/[?#]/)[0],q=x=>D.getElementById(x);
+ q('enChrome').href='intent://'+aqui.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(aqui+'Ventita.apk')+';end';
+ q('bajaApk').addEventListener('click',()=>{q('bajando').hidden=q('noBaja').hidden=false});
+ q('copiaLink').onclick=async e=>{e.preventDefault();try{await navigator.clipboard.writeText(aqui);e.target.textContent='Link copiado'}catch{prompt('Copia este link:',aqui)}};
+ return muestra(ios?'pasos':android?'android':'otro')}
 if(!('showModal'in(self.HTMLDialogElement?.prototype||{}))||!Object.hasOwn||!self.indexedDB||!self.WebAssembly)return muestra('viejo');
 const tarda=setTimeout(()=>muestra('abre'),700);
 

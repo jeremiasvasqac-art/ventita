@@ -138,8 +138,10 @@ button,label,nav,header{-webkit-user-select:none;user-select:none}input{-webkit-
 <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><span><b>Toca Agregar</b>Abre Ventita desde su icono nuevo y dale permiso a la cámara.</span></li>
 </ol>
 <p>La primera vez ábrela con internet: baja unos 59 MB y después ya funciona sin conexión.</p><p>¿Ya la agregaste? Ábrela desde su icono, no desde aquí.</p></div>
-<div data-e="android" hidden><h1>Pon Ventita en tu Android</h1><p class="dentro calc" hidden>Estás viendo esto dentro de otra app. Toca los tres puntitos, escoge abrir en Chrome y ahí sigue los pasos.</p><p>Es gratis y no pasa por la Play Store:</p>
-<a class="go" href="Ventita.apk" download>Descargar Ventita (49 MB)</a>
+<div data-e="android" hidden><h1>Pon Ventita en tu Android</h1><div class="dentro" hidden><p class="calc" style="margin-bottom:12px">Estás viendo esto dentro de otra app y aquí la descarga puede no funcionar. Ábrelo en Chrome:</p><a class="go" id="enChrome" href="#">Abrir en Chrome</a></div><p>Es gratis y no pasa por la Play Store:</p>
+<a class="go" id="bajaApk" href="Ventita.apk" download>Descargar Ventita (49 MB)</a>
+<p class="calc" id="bajando" role="status" hidden>Ya se está bajando. Baja la cortina de avisos del celular para ver cuánto falta. Si Chrome dice que el archivo puede ser dañino, toca Descargar de todos modos.</p>
+<p id="noBaja" hidden>¿No bajó nada? <a href="#" id="copiaLink" style="color:var(--marca);font-weight:600">Copia el link</a>, abre Chrome, pégalo arriba y vuelve a tocar Descargar.</p>
 <ol>
 <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11.500l4 4 4-4M5 20h14"/></svg><span><b>Abre el archivo</b>Cuando termine, toca Abrir. Si ya no ves el aviso, búscalo en Descargas.</span></li>
 <li><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg><span><b>Toca Instalar</b>Si el celular pregunta por apps desconocidas, entra a Ajustes, dale permiso a Chrome y regresa.</span></li>
