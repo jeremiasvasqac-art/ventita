@@ -438,14 +438,16 @@ function dolar(){if(!puede('config'))return;const c=conf();
  abre(`<form>${cab('Precio del dólar')}${campo('ttc','¿A cuánto compraste el dólar? (pesos)',c.tc,DEC+' placeholder="Pesos por 1 dólar"')}<p class="soft">Se usa para la mercancía que registres de ahora en adelante. Lo ya comprado conserva su costo.</p><button class="go">Guardar</button></form>`);
  envio(()=>{const tc=num(val('ttc'));if(val('ttc')&&!(tc>0))return mal('ttc','Escribe el precio del dólar en pesos.');
   escribe({k:'config',id:'tienda',m:'set',d:{...conf(),tc:tc||null}});cierra()})}
+const copias=()=>{try{return JSON.parse(APP.copias())}catch{return null}};
+function copiasTexto(){const c=copias();if(!c)return'';const l=[c.sola?`Se guarda sola en este celular, en Descargas, carpeta Ventita. Última: ${cuando(c.sola)}.`:'',c.nube?`También en tu cuenta de Google. Última: ${cuando(c.nube)}.`:'Todavía no hay copia en tu cuenta de Google. Se hace sola de noche, con el celular cargando y con wifi, si tienes prendida la copia de seguridad en Ajustes.'].filter(Boolean);return`<p class="calc">${esc(l.join(' '))}</p>`}
 function miTienda(){if(!puede('config'))return;const c=conf();let color=c.toldo||'rosa';
  abre(`<form>${cab('Mi tienda')}
  ${campo('tnombre','¿Cómo se llama tu tienda?',c.n,'maxlength="40" placeholder="Ej. Abarrotes Lupita"')}
  <div style="display:grid;gap:8px"><b style="font-size:15px">Color</b><div class="colores">${Object.entries(TOLDOS).map(([k,[t,h]])=>`<button type="button" data-t="${k}" style="--c:${h}" aria-pressed="${k===color}">${t}</button>`).join('')}</div></div>
  ${campo('ttc','¿A cuánto compraste el dólar? (pesos)',c.tc,DEC+' placeholder="Pesos por 1 dólar"')}
  <button class="go">Guardar</button>
- ${APP?`<h3>Respaldo</h3><p class="soft">Todo se guarda en este iPhone. Si se pierde o borras el icono de Ventita, solo recuperas lo que hayas respaldado.</p><button type="button" id="resp">Guardar respaldo</button><button type="button" id="rest" class="link">Recuperar un respaldo</button><p class="soft">${APP.ultimoRespaldo()?'Último respaldo: '+esc(cuando(+APP.ultimoRespaldo())):'Todavía no has hecho un respaldo.'}</p><h3>Sin internet</h3><p class="soft">${esc(APP.sinRed())}</p>`:''}
- <p class="soft" style="font-size:13px">Ventita 2.3. Nombres y fotos de productos: Open Food Facts, Open Beauty Facts y Open Products Facts (<a style="color:inherit" href="licencias.txt" target="_blank">ODbL, CC BY-SA</a>).</p></form>`);
+ ${APP?`<h3>Respaldo</h3><p class="soft">Todo se guarda en este iPhone. Si se pierde o borras el icono de Ventita, solo recuperas lo que hayas respaldado.</p>${copiasTexto()}<button type="button" id="resp">Guardar respaldo</button><button type="button" id="rest" class="link">Recuperar un respaldo</button><p class="soft">${APP.ultimoRespaldo()?'Último respaldo: '+esc(cuando(+APP.ultimoRespaldo())):'Todavía no has hecho un respaldo.'}</p><h3>Sin internet</h3><p class="soft">${esc(APP.sinRed())}</p>`:''}
+ <p class="soft" style="font-size:13px">Ventita 2.4. Nombres y fotos de productos: Open Food Facts, Open Beauty Facts y Open Products Facts (<a style="color:inherit" href="licencias.txt" target="_blank">ODbL, CC BY-SA</a>).</p></form>`);
  const sin=()=>pintaToldo(conf().toldo);alCerrar=sin;
  $('.colores',dlg).onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;color=b.dataset.t;dlg.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));pintaToldo(color)};
  if(APP){$('#resp',dlg).onclick=()=>APP.respalda();let s=0;$('#rest',dlg).onclick=e=>{if(!s){s=1;e.target.textContent='Esto reemplaza todo lo que hay. Toca otra vez para seguir';return}APP.recupera()}}
@@ -880,9 +882,9 @@ function pinta(){estado();const c=conf(),P=prods();pintaToldo(dlg.open&&$('.colo
  avisaRespaldo()}
 /* los datos viven solo en este celular: si pasa una semana sin respaldo, se lo recuerda */
 let luego=false;
-function avisaRespaldo(){if(!APP||falla||luego)return;const u=+APP.ultimoRespaldo()||0,n=u||Math.min(...Object.values(S.dias).flatMap(d=>Object.values(d.v||{}).map(v=>v.t)),Infinity);
- if(Date.now()-n<7*864e5||n===Infinity){if($('#aviso').dataset.r){delete $('#aviso').dataset.r;aviso('')}return}
- if($('#aviso').dataset.r)return;$('#aviso').dataset.r=1;$('#aviso').hidden=false;$('#aviso div').innerHTML='<span>Hace más de una semana que no guardas un respaldo.</span><button class="suave" id="arR">Respaldar</button><button class="link" id="arL">Luego</button>';
+function avisaRespaldo(){if(!APP||falla||luego)return;const cp=copias(),dias=cp?7:3,u=Math.max(+APP.ultimoRespaldo()||0,cp?.nube||0),n=u||Math.min(...Object.values(S.dias).flatMap(d=>Object.values(d.v||{}).map(v=>v.t)),Infinity);
+ if(Date.now()-n<dias*864e5||n===Infinity){if($('#aviso').dataset.r){delete $('#aviso').dataset.r;aviso('')}return}
+ if($('#aviso').dataset.r)return;$('#aviso').dataset.r=1;$('#aviso').hidden=false;$('#aviso div').innerHTML=`<span>${cp?'Hace más de una semana que no guardas un respaldo fuera del celular.':'Guarda tu respaldo de estos días. Es un toque.'}</span><button class="suave" id="arR">Respaldar</button><button class="link" id="arL">Luego</button>`;
  $('#arR').onclick=()=>{luego=true;aviso('');APP.respalda()};$('#arL').onclick=()=>{luego=true;aviso('')}}
 
 /* ---------- botones ---------- */

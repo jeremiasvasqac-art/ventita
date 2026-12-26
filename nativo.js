@@ -161,13 +161,17 @@ const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()
 async function hazRespaldo(){const usa=new Set(Object.values(datos.productos||{}).map(p=>p.img)),ids=(await tx(['fotos'],'readonly',t=>t.objectStore('fotos').getAllKeys())).filter(x=>usa.has(x)),p=['{"caja":1,"fecha":'+Date.now()+',"datos":'+JSON.stringify(JSON.stringify(datos))+',"fotos":{'];
  for(let i=0,n=0;i<ids.length;i+=50){const g=IDBKeyRange.bound(ids[i],ids[Math.min(i+49,ids.length-1)]),[k,v]=await tx(['fotos'],'readonly',t=>{const s=t.objectStore('fotos'),a=s.getAllKeys(g),b=s.getAll(g);return()=>[a.result,b.result]}),l=[];
   k.forEach((x,j)=>{if(usa.has(x))l.push((n++?',':'')+JSON.stringify(x+'.jpg')+':"',aB64(v[j]),'"')});p.push(new Blob(l));if(i%500===450)avisa(`Preparando el respaldo… ${Math.round(i/ids.length*100)}%`,60000)}
- p.push('}}');return new File(p,'ventita-respaldo-'+hoy()+'.json',{type:'application/json'})}
+ p.push('}}');const n='ventita-respaldo-'+hoy()+'.json',f=new File(p,n,{type:'application/json'});
+ /* comprimido, si este iPhone sabe hacerlo y dejar mandarlo; si no, como antes */
+ if(self.CompressionStream&&self.DecompressionStream)try{const z=new File([await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob()],n+'.gz',{type:'application/gzip'});if(z.size>20&&(!navigator.canShare?.({files:[f]})||navigator.canShare({files:[z]})))return z}catch(e){console.warn('comprime',String(e))}
+ return f}
 async function respalda(){avisa('Preparando el respaldo…',60000);let f,ok=false;try{f=await hazRespaldo()}catch(e){console.error(e);return avisa('No se pudo hacer el respaldo')}
  if(navigator.canShare?.({files:[f]}))ok=await comparte({files:[f]});
  else{const a=D.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);ok=true}
  if(ok){LS.set('ventita-respaldo',String(Date.now()));avisa('Respaldo hecho. Guárdalo donde no se pierda.')}}
 /* lee el archivo por partes: uno con miles de fotos no cabe de golpe en la memoria del iPhone */
-async function leeRespaldo(f,guarda){const T=4e6,dec=new TextDecoder();let pos=0,b='',i,g=[];
+async function leeRespaldo(f,guarda){const m=new Uint8Array(await f.slice(0,2).arrayBuffer());if(m[0]===0x1f&&m[1]===0x8b){if(!self.DecompressionStream)throw new Error('sin descomprimir');f=await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).blob()}
+ const T=4e6,dec=new TextDecoder();let pos=0,b='',i,g=[];
  const mas=async()=>{if(pos>=f.size)return false;const x=await f.slice(pos,pos+T).arrayBuffer();pos+=T;b+=dec.decode(x,{stream:pos<f.size});if(f.size>T)avisa(`Recuperando… ${Math.min(99,Math.round(pos/f.size*100))}%`,60000);return true};
  const M=/,\s*"fotos"\s*:\s*\{/;while((i=b.search(M))<0&&await mas());
  const j=JSON.parse(i<0?b:b.slice(0,i)+'}');if(j.caja!==1||typeof j.datos!=='string')throw new Error('no es respaldo');
@@ -187,7 +191,7 @@ async function restaura(f){avisa('Recuperando…',60000);let antes,nuevas=[],l;c
   diario=[];anota();LS.set('ventita-aviso','Respaldo recuperado');location.reload()}
  catch(e){console.warn('recupera',e);if(l){escribiendo=false;vuelca()}
   if(nuevas.length)tx(['fotos'],'readwrite',t=>{for(const k of nuevas)t.objectStore('fotos').delete(k)}).catch(()=>{});
-  avisa(cupo(e)?'No cupo el respaldo en el iPhone. No se cambió nada.':l?'No se pudo recuperar el respaldo. No se cambió nada.':'Ese archivo no es un respaldo de Ventita, o está incompleto. No se cambió nada.',6000)}}
+  avisa(e?.message==='sin descomprimir'?'Para abrir este respaldo actualiza tu iPhone: Ajustes, General, Actualización de software.':cupo(e)?'No cupo el respaldo en el iPhone. No se cambió nada.':l?'No se pudo recuperar el respaldo. No se cambió nada.':'Ese archivo no es un respaldo de Ventita, o está incompleto. No se cambió nada.',6000)}}
 
 self.Nativo={
  todo:()=>JSON.stringify(datos),
@@ -201,7 +205,7 @@ self.Nativo={
   const d={files:[new File([b],'producto.jpg',{type:'image/jpeg'})],text:t};comparte(navigator.canShare?.(d)?d:{text:t})},
  respalda,
  /* el selector va dentro de la página: Safari a veces no avisa si está suelto */
- recupera(){id('elige')?.remove();const i=D.createElement('input');i.id='elige';i.type='file';i.hidden=true;i.accept='.json,application/json,text/plain';i.onchange=()=>{const f=i.files[0];i.remove();if(f)restaura(f)};D.body.append(i);i.click()},
+ recupera(){id('elige')?.remove();const i=D.createElement('input');i.id='elige';i.type='file';i.hidden=true;i.onchange=()=>{const f=i.files[0];i.remove();if(f)restaura(f)};D.body.append(i);i.click()},
  ultimoRespaldo:()=>LS.get('ventita-respaldo')||'',
  async ajustes(){if(await ventana('Falta el permiso de la cámara','Cierra Ventita por completo, ábrela otra vez y toca Permitir. Si no te pregunta: en Ajustes del iPhone busca Safari, entra a Cámara y escoge Permitir.','Probar otra vez'))location.reload()}
 };
