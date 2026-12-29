@@ -201,6 +201,7 @@ self.Nativo={
  async guardaFoto(b){const i=nuevoId();try{await tx(['fotos'],'readwrite',t=>{t.objectStore('fotos').put(deB64(b).buffer,i)});return i}catch(e){console.error('foto',e);return''}},
  busca(code,i){busca(code).catch(()=>({})).then(r=>self.__busca?.(i,r))},
  comparte(t){comparte({text:t})},
+ async comparteImagen(b){const d={files:[new File([deB64(b)],'ticket.png',{type:'image/png'})]};if(navigator.canShare?.(d))return comparte(d);const a=D.createElement('a');a.href='data:image/png;base64,'+b;a.download='ticket.png';a.click()},
  async comparteFoto(i,t){let b;try{b=await leeFoto(i)}catch{}if(!b)return comparte({text:t});
   const d={files:[new File([b],'producto.jpg',{type:'image/jpeg'})],text:t};comparte(navigator.canShare?.(d)?d:{text:t})},
  respalda,
