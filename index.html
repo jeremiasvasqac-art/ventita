@@ -4,7 +4,7 @@
 <title>Ventita</title>
 <meta name="description" content="Punto de venta para tu tiendita: escanea, cobra y lleva tu mercancía, tus fiados y tu caja desde el iPhone.">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob: https://*.openfoodfacts.org https://*.openbeautyfacts.org https://*.openproductsfacts.org https://*.openpetfoodfacts.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob: https://*.openfoodfacts.org https://*.openbeautyfacts.org https://*.openproductsfacts.org https://*.openpetfoodfacts.org https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta property="og:title" content="Ventita"><meta property="og:description" content="Punto de venta para tu tiendita: escanea, cobra y lleva tu mercancía, tus fiados y tu caja desde el iPhone."><meta property="og:image" content="https://jeremiasvasqac-art.github.io/ventita/icono-512.png">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono-180.png"><link rel="icon" type="image/png" href="icono-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ventita">
@@ -123,6 +123,8 @@ dialog{padding-bottom:calc(16px + max(env(safe-area-inset-bottom),var(--teclado,
 button,label,nav,header{-webkit-user-select:none;user-select:none}input{-webkit-appearance:none;appearance:none}img{-webkit-touch-callout:none}
 #baja{background:var(--tinte);color:var(--marca);font-size:14px;font-weight:600;padding:9px 16px}#baja .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}#baja span{line-height:20px;min-height:40px;display:flex;align-items:center}#baja button{min-height:32px;padding:0 4px;font-size:14px}#baja progress{grid-column:1/-1}
 #baja progress{width:100%;height:5px;border:0;border-radius:3px;overflow:hidden;-webkit-appearance:none;appearance:none;background:var(--card)}#baja progress::-webkit-progress-bar{background:var(--card)}#baja progress::-webkit-progress-value{background:var(--toldo)}
+header .wrap{position:relative}#nueva{position:absolute;inset:0 56px 0 0;padding:0 8px 0 16px;background:var(--card);display:grid;align-content:center;gap:5px;color:var(--marca);font-size:14px;font-weight:600}#nueva [hidden]{display:none}#nueva .go{min-height:44px;padding:0 16px;font-size:16px;width:100%}
+#nueva progress{width:100%;height:5px;border:0;border-radius:3px;overflow:hidden;-webkit-appearance:none;appearance:none;background:var(--tinte)}#nueva progress::-webkit-progress-bar{background:var(--tinte)}#nueva progress::-webkit-progress-value{background:var(--toldo)}
 #entra{min-height:100vh;min-height:100dvh;max-width:440px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 22px max(28px,env(safe-area-inset-bottom));display:grid;align-content:center;gap:20px}
 #entra .logo{width:92px;height:92px;border-radius:21px}#entra>div{display:grid;gap:16px}#entra>[hidden]{display:none}#entra h1{font-size:30px;line-height:1.12}#entra p{font-size:17px;color:var(--soft)}
 #entra a.go{border-radius:12px;font-weight:600;text-decoration:none}
@@ -239,6 +241,7 @@ function aplica(M,o){const m=M[o.k];
  else if(m[o.id]||o.k==='dias')merge(m[o.id]||={},o.d)}
 function rehace(k){S[k]=clon(B[k]);ops.filter(o=>o.k===k).forEach(o=>aplica(S,o));pinta()}
 function escribe(...lista){
+ if(par)return parEscribe(lista);
  for(const o of lista){if(modo==='local')aplica(B,o);else ops.push(o);aplica(S,o)}
  if(APP){const t={};lista.forEach(o=>{t[o.k+'/'+o.id]={k:o.k,id:o.id,d:B[o.k][o.id]??null}});
   if(!APP.guarda(JSON.stringify(Object.values(t)))){falla='No se pudo guardar';aviso('No se pudo guardar en el celular. Revisa que tenga espacio libre y vuelve a abrir la aplicación.')}}
@@ -289,6 +292,144 @@ const conf=()=>S.config.tienda||{};
 const prods=()=>Object.entries(S.productos).map(([id,p])=>({id,...p})).sort((a,b)=>plano(a.n).localeCompare(plano(b.n)));
 const saldo=c=>r2(Object.values(c.movs||{}).reduce((s,m)=>m.x?s:s+(m.k==='cargo'?m.monto:-m.monto),0));
 const guardaTC=tc=>tc&&tc!==conf().tc?[{k:'config',id:'tienda',m:'set',d:{...conf(),tc}}]:[];
+
+/* ---------- la misma tienda en varios teléfonos ----------
+   Todo sale de aquí cifrado. La llave viaja solo en el código QR, de un teléfono a otro: en internet nadie puede leer nada.
+   En internet hay una lista numerada de cambios que nadie puede reescribir. Cada venta es un solo cambio, completo. Todos los teléfonos aplican los mismos cambios
+   en el mismo orden, así que todos llegan a lo mismo. B = lo ya confirmado en la lista; S = B + lo que este teléfono todavía no manda.
+   par: s (secreto), n (siguiente lugar de la lista), ops (cambios sin mandar), bv (cómo están en B los documentos que esos cambios tocan) */
+const NUBE=self.__nube??'https://ventita-default-rtdb.firebaseio.com';
+const PARV=1,JUNTA=self.__junta||400;
+let par=null,parC=null,parMal='',parVa=false,parOtra=false,parUlt=0,parUso=Date.now(),parFallas=0,parRev=0;
+const cadaDoc=l=>[...new Set(l.map(o=>o.k+'/'+o.id))],partes=x=>{const i=x.indexOf('/');return[x.slice(0,i),x.slice(i+1)]};
+/* si dos teléfonos cancelan la misma venta, el segundo no vuelve a regresar la mercancía */
+const yaBorrado=(M,o)=>o.m==='upd'&&Object.entries(o.d).some(([t,g])=>g&&typeof g==='object'&&Object.entries(g).some(([i,z])=>z?.x&&M[o.k]?.[o.id]?.[t]?.[i]?.x));
+function aplicaLote(M,l){if(l.some(o=>yaBorrado(M,o)))return;
+ for(const o of l){if(!M[o.k])continue;const d=M[o.k][o.id];
+  /* los dos dieron de alta el mismo producto: se queda uno, con las piezas de ambos */
+  if(o.m==='set'&&d){const s=d.stock;merge(d,o.d);if(o.k==='productos')d.stock=s==null?o.d.stock??null:o.d.stock==null?s:r3(s+o.d.stock)}
+  else aplica(M,o)}}
+/* se manda solo lo que cambió, y las piezas como "se sumaron 3", nunca como "quedan 8" */
+function soloCambio(o){const p=S[o.k][o.id];
+ if(o.m==='upd'&&o.k==='productos'&&'stock'in o.d){const{stock,...d}=o.d,{de,...q}=o;if(p?.stock!=null&&stock!=null&&de!=null&&(!('u'in d)||(d.u||'')===(p.u||'')))return[{...q,d},{k:o.k,id:o.id,m:'stock',d:r3(stock-de)}];return[q]}
+ if(o.m==='set'&&p){const d={};for(const k in o.d)if(JSON.stringify(o.d[k])!==JSON.stringify(p[k]))d[k]=o.d[k];return Object.keys(d).length?[{k:o.k,id:o.id,m:'upd',d}]:[]}
+ return[o]}
+function parGuarda(docs){const l=docs.map(x=>{const[k,id]=partes(x);return{k,id,d:S[k][id]??null}});
+ if(par?.listo){const bv={};for(const x of cadaDoc(par.ops.flatMap(z=>z.l))){const[k,id]=partes(x);bv[x]=B[k][id]??null}l.push({k:'par',id:'estado',d:{s:par.s,n:par.n,ops:par.ops,bv}})}
+ const ok=APP.guarda(JSON.stringify(l));if(!ok){falla='No se pudo guardar';aviso('No se pudo guardar en el celular. Revisa que tenga espacio libre y vuelve a abrir la aplicación.')}return ok}
+function parEscribe(lista){const l=lista.flatMap(soloCambio);if(!l.length)return pinta();
+ par.ops.push({i:uid()+uid(),l});aplicaLote(S,l);parGuarda(cadaDoc(l));pinta();parYa()}
+/* S otra vez desde B, solo en los documentos tocados */
+function parRehace(docs){const t=new Set([...docs,...cadaDoc(par.ops.flatMap(z=>z.l))]);
+ for(const x of t){const[k,id]=partes(x);if(!S[k])continue;if(B[k][id])S[k][id]=clon(B[k][id]);else delete S[k][id]}
+ par.ops.forEach(z=>aplicaLote(S,z.l));return[...t].filter(x=>S[partes(x)[0]])}
+function parAbre(t){par=t.par?.estado||null;if(!par)return;par={s:par.s,n:par.n,ops:par.ops||[],bv:par.bv||{},listo:true};
+ for(const x in par.bv){const[k,id]=partes(x);if(!B[k])continue;if(par.bv[x])B[k][id]=clon(par.bv[x]);else delete B[k][id]}delete par.bv}
+
+const hexa=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function candado(s){const m=await crypto.subtle.importKey('raw',Uint8Array.from(s.match(/../g),x=>parseInt(x,16)),'HKDF',false,['deriveBits','deriveKey']),c=new TextEncoder(),h=i=>({name:'HKDF',hash:'SHA-256',salt:c.encode('ventita'),info:c.encode(i)});
+ return{sala:hexa(await crypto.subtle.deriveBits(h('sala'),m,128)),k:await crypto.subtle.deriveKey(h('llave'),m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}}
+const aB=u=>{let s='';for(let i=0;i<u.length;i+=8190)s+=String.fromCharCode.apply(null,u.subarray(i,i+8190));return btoa(s)};
+const deB=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+/* el lugar va amarrado al candado: nadie puede cambiar un cambio de lugar sin que se note */
+async function echaLlave(C,x,donde){const iv=crypto.getRandomValues(new Uint8Array(12)),e=new TextEncoder(),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:e.encode(donde)},C.k,e.encode(JSON.stringify(x)))),u=new Uint8Array(12+c.length);u.set(iv);u.set(c,12);return aB(u)}
+async function quitaLlave(C,t,donde){const u=deB(t);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12),additionalData:new TextEncoder().encode(donde)},C.k,u.subarray(12))))}
+/* contesta el valor, true si se guardó, o false si la lista no lo dejó */
+async function nube(C,m,ruta,b){const a=new AbortController(),t=setTimeout(()=>a.abort(),m==='GET'?12000:25000);
+ try{const r=await fetch(`${NUBE}/s/${C.sala}/${ruta}.json${m==='GET'?'':'?print=silent'}`,{method:m,signal:a.signal,cache:'no-store',referrerPolicy:'no-referrer',...(b===undefined?{}:{body:JSON.stringify(b)})});
+  if(r.ok)return m==='GET'?await r.json():true;if(m!=='GET'&&(r.status===401||r.status===403))return false;throw new Error('nube '+r.status)}finally{clearTimeout(t)}}
+const lugar=n=>'a'+String(n).padStart(8,'0');
+
+/* un cambio en la lista: "id.cifrado". Uno muy viejo ya se borró y solo queda "x.id" */
+function parRecibe(yo,zs){const docs=cadaDoc(zs.flatMap(z=>z.l||[])),st={};let ajeno=false;
+ for(const z of zs){if(z.l)aplicaLote(B,z.l);const i=yo.ops.findIndex(o=>o.i===z.i);if(i>=0)yo.ops.splice(i,1);else{ajeno=true;(z.l||[]).forEach(o=>{if(o.k==='productos'&&!(o.id in st))st[o.id]=S.productos[o.id]?.stock})}yo.n++}
+ parGuarda(parRehace(docs));
+ const f=Object.keys(st).map(id=>S.productos[id]).filter((p,i)=>p&&p.stock<0&&!(Object.values(st)[i]<0));
+ if(f.length)toast('Entre los teléfonos se vendió más de lo que había: '+f.slice(0,3).map(p=>`${p.n} (faltan ${cuanto(-p.stock,p.u)})`).join(', '),9000);
+ if(ajeno)parUso=Date.now();pinta()}
+async function parBaja(yo){let ancho=1;for(;;){const n=yo.n,L=await Promise.all(Array.from({length:ancho},(_,i)=>nube(parC,'GET','l/'+lugar(n+i))));if(par!==yo)return;
+  const zs=[];let viejo=null;for(const[i,v]of L.entries()){if(v==null)break;const p=v.indexOf('.'),id=v.slice(0,p);if(id==='x'){viejo=v.slice(2);break}
+   let z={i:id};try{z=await quitaLlave(parC,v.slice(p+1),parC.sala+lugar(n+i))}catch(e){console.warn('cambio que no se pudo abrir',n+i)}
+   if(z.w>PARV){if(zs.length)break;throw Object.assign(new Error('vieja'),{vieja:true})}zs.push(z)}
+  if(par!==yo)return;if(zs.length)parRecibe(yo,zs);
+  if(viejo!==null){if(yo.ops[0]?.i===viejo){const z=yo.ops.shift();void z}await parFoto(yo)}
+  else if(zs.length<L.length)return;
+  ancho=8}}
+/* se quedó muy atrás (o es nuevo): toma la tienda completa y sigue desde ahí */
+async function parFoto(yo){const p=await nube(parC,'GET','p');if(p==='fin')return parFin();if(!p)throw new Error('sin inicio');const q=await quitaLlave(parC,p,parC.sala+'p');if(q.n<=yo.n&&yo.listo)throw new Error('foto vieja');
+ const t=await nube(parC,'GET','b/'+lugar(q.n));if(!t||t==='x')throw new Error('sin foto');const d=await quitaLlave(parC,t,parC.sala+'b'+lugar(q.n));if(d.w>PARV)throw Object.assign(new Error('vieja'),{vieja:true});if(par!==yo)return;
+ const antes=COLS.flatMap(k=>Object.keys(S[k]).map(i=>k+'/'+i));COLS.forEach(k=>{B[k]=d.d[k]||{};S[k]=clon(B[k])});yo.n=q.n;par.ops.forEach(z=>aplicaLote(S,z.l));
+ yo.listo=true;parGuarda([...new Set([...antes,...COLS.flatMap(k=>Object.keys(S[k]).map(i=>k+'/'+i))])]);pinta()}
+async function parSube(yo){while(par===yo&&yo.ops.length){const z=yo.ops[0],n=yo.n;
+  if(await nube(parC,'PUT','l/'+lugar(n),z.i+'.'+await echaLlave(parC,{i:z.i,l:z.l,w:PARV},parC.sala+lugar(n)))){if(par!==yo)return;if(yo.n===n)parRecibe(yo,[z]);if(yo.n%JUNTA===0)parJunta(yo).catch(e=>console.info('junta',String(e)))}
+  else{const v=await nube(parC,'GET','l/'+lugar(n));if(v==null){if(await nube(parC,'GET','p')==='fin')return parFin();throw new Error('no dejó guardar')}await parBaja(yo)}}}
+/* guarda la tienda completa en internet */
+async function parSubeFoto(C,n,d,o){const t=await echaLlave(C,{w:PARV,d},C.sala+'b'+lugar(n));await nube(C,'PUT','b/'+lugar(n),t);if(!await nube(C,'PUT','p',await echaLlave(C,{n,o},C.sala+'p')))throw new Error('fin')}
+/* cada tantos cambios sube la tienda completa y borra los cambios viejos, para no llenar el espacio. Va aparte: mientras, se sigue emparejando */
+async function parJunta(yo){const n=yo.n,d=clon(B),C=parC,p=await nube(C,'GET','p');if(!p||p==='fin')return;const q=await quitaLlave(C,p,C.sala+'p');if(q.n>=n)return;
+ await parSubeFoto(C,n,d,q.n);for(let i=Math.max(0,q.o??0);i<q.n;i++){const v=await nube(C,'GET','l/'+lugar(i));if(v&&v[0]+v[1]!=='x.')await nube(C,'PUT','l/'+lugar(i),'x.'+v.slice(0,v.indexOf('.')))}
+ if(q.o!=null)await nube(C,'PUT','b/'+lugar(q.o),'x')}
+const parYa=()=>{parOtra=true;parSinc()};
+async function parSinc(){if(!par?.listo||!NUBE||parVa)return;parVa=true;const yo=par;
+ try{parC||=await candado(yo.s);
+  /* de vez en cuando revisa si en otro teléfono dejaron de compartir */
+  if(Date.now()-parRev>(self.__revisa||60000)){const p=await nube(parC,'GET','p');if(par!==yo)return;if(p==='fin')return parFin();parRev=Date.now()}
+  do{parOtra=false;await parBaja(yo);await parSube(yo)}while(parOtra&&par===yo);parMal='';parFallas=0}
+ catch(e){parFallas++;parMal=e.vieja?'vieja':'red';console.info('compartir',String(e))}
+ finally{parVa=false;parUlt=Date.now();parPinta()}
+ if(par===yo&&!parMal)parFotos(yo)}
+function parFin(m='La tienda se dejó de compartir. Todo sigue guardado en este teléfono.'){if(!par)return;par=null;parC=null;APP.guarda(JSON.stringify([{k:'par',id:'estado',d:null}]));COLS.forEach(k=>B[k]=clon(S[k]));if(m)toast(m,7000);parPinta()}
+
+/* las fotos van aparte, también cifradas */
+let parFo=false;const parEsp=new Map();
+async function parFotos(yo){if(parFo||!APP.ponFoto)return;parFo=true;const C=parC;
+ try{const K='caja-fotos-nube',m=mem.get(LS,K),ya=new Set(m?.s===C.sala?m.l:[]),aqui=new Set(JSON.parse(await APP.fotosIds()));
+  for(const id of new Set(Object.values(S.productos).map(p=>p.img).filter(x=>/^[\w-]{8,64}$/.test(x||'')))){if(par!==yo||document.hidden)break;
+   if(aqui.has(id)){if(ya.has(id))continue;const b=await APP.sacaFoto(id);if(b)await nube(C,'PUT','f/'+id,await echaLlave(C,b,C.sala+'f'+id))}
+   else{if(Date.now()-(parEsp.get(id)||0)<60000)continue;parEsp.set(id,Date.now());const v=await nube(C,'GET','f/'+id);if(!v)continue;if(!await APP.ponFoto(id,await quitaLlave(C,v,C.sala+'f'+id)))continue;
+    document.querySelectorAll('img.av').forEach(i=>{if(i.src.includes(id)){i.style.visibility='';i.src=i.src}});pinta()}
+   ya.add(id);mem.set(LS,K,{s:C.sala,l:[...ya]})}}
+ catch(e){console.info('fotos',String(e))}finally{parFo=false}}
+
+/* pregunta seguido mientras se usa, y menos si nadie la toca */
+if(NUBE){setInterval(()=>{if(!par||document.hidden)return;const c=parFallas?Math.min(30000,3000*2**parFallas):Date.now()-parUso<180000?4000:15000;if(Date.now()-parUlt>c)parSinc()},500);
+ addEventListener('online',()=>parYa());document.addEventListener('visibilitychange',()=>{if(!document.hidden){parUso=Date.now();parYa();parBorra()}});addEventListener('pointerdown',()=>{parUso=Date.now()},true)}
+/* lo que quedó por borrar en internet */
+async function parBorra(){for(const s of mem.get(LS,'caja-borra')||[])try{const C=await candado(s);await nube(C,'PUT','p','fin');for(const x of['l','b','f'])if(!await nube(C,'DELETE',x))throw new Error('no borró');mem.set(LS,'caja-borra',(mem.get(LS,'caja-borra')||[]).filter(x=>x!==s))}catch(e){console.info('borra',String(e))}}
+
+/* un solo tamaño de QR: 40 letras, versión 3, corrección M */
+function hazQR(t){const N=29,m=[],f=[];for(let i=0;i<N;i++){m.push(Array(N).fill(0));f.push(Array(N).fill(0))}
+ const pon=(y,x,v)=>{if(y>=0&&x>=0&&y<N&&x<N){m[y][x]=v?1:0;f[y][x]=1}},ojo=(y,x)=>{for(let a=-1;a<8;a++)for(let b=-1;b<8;b++){const d=Math.max(Math.abs(a-3),Math.abs(b-3));pon(y+a,x+b,d!==2&&d<4)}};
+ ojo(0,0);ojo(0,N-7);ojo(N-7,0);for(let i=8;i<N-8;i++){pon(6,i,i%2===0);pon(i,6,i%2===0)}for(let a=-2;a<3;a++)for(let b=-2;b<3;b++)pon(22+a,22+b,Math.max(Math.abs(a),Math.abs(b))!==1);
+ const F='101010000010010';for(let i=0;i<15;i++){const v=+F[i];if(i<6)pon(8,i,v);else if(i<8)pon(8,i+1,v);else if(i===8)pon(7,8,v);else pon(14-i,8,v);if(i<7)pon(N-1-i,8,v);else pon(8,N-15+i,v)}pon(N-8,8,1);
+ let b='0100'+t.length.toString(2).padStart(8,'0')+[...t].map(c=>c.charCodeAt(0).toString(2).padStart(8,'0')).join('')+'0000';b=b.slice(0,352);while(b.length%8)b+='0';const D=b.match(/.{8}/g).map(x=>parseInt(x,2));for(let i=0;D.length<44;i++)D.push(i%2?17:236);
+ const E=[],L=[];for(let i=0,x=1;i<255;i++){E[i]=x;L[x]=i;x<<=1;if(x>255)x^=285}const mul=(a,c)=>a&&c?E[(L[a]+L[c])%255]:0;let g=[1];for(let i=0;i<26;i++){const h=Array(g.length+1).fill(0);g.forEach((c,j)=>{h[j]^=c;h[j+1]^=mul(c,E[i])});g=h}
+ const R=[...D,...Array(26).fill(0)];for(let i=0;i<44;i++){const c=R[i];if(c)g.forEach((x,j)=>R[i+j]^=mul(x,c))}const T=[...D,...R.slice(44)].map(x=>x.toString(2).padStart(8,'0')).join('');
+ let i=0,arriba=true;for(let x=N-1;x>0;x-=2){if(x===6)x--;for(let k=0;k<N;k++){const y=arriba?N-1-k:k;for(const c of[x,x-1])if(!f[y][c]){const v=+(T[i++]||0);m[y][c]=v^((y+c)%2===0?1:0)}}arriba=!arriba}return m}
+const QRP=/^VENTITA1([0-9A-F]{32})$/;
+function verQR(){const m=hazQR('VENTITA1'+par.s.toUpperCase()),n=m.length+8;
+ abre(`<div class="stackv">${cab('Otro teléfono')}<p>En el otro teléfono abre Ventita y ponle este cuadro enfrente a la cámara, como si fuera un producto.</p><svg id="qr" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="Código para unir otro teléfono" style="width:min(100%,300px);margin:0 auto;background:#fff;border-radius:12px"><path fill="#000" d="${m.flatMap((r,y)=>r.map((v,x)=>v?`M${x+4} ${y+4}h1v1h-1z`:'')).join('')}"/></svg><p class="soft">Enséñalo solo a los teléfonos de tu tienda: con él se ve y se cambia todo.</p></div>`)}
+const parTexto=()=>!par?'':parMal==='vieja'?'Actualiza Ventita en este teléfono para seguir compartiendo.':par.ops.length?`Hay ${par.ops.length} ${par.ops.length===1?'cambio':'cambios'} sin mandar. Se mandan solos cuando haya internet.`:parMal?'Sin internet. Se empareja solo cuando regrese.':'Todo está al día.';
+function parPinta(){const e=$('#parE',dlg);if(e&&par)e.textContent=parTexto()}
+const parHtml=()=>!NUBE||!APP?'':par?`<h3>Otro teléfono</h3><p class="calc" id="parE" role="status">${esc(parTexto())}</p><button type="button" id="parQ">Agregar otro teléfono</button><button type="button" class="link" id="parX">Dejar de compartir</button>`
+ :`<h3>Otro teléfono</h3><p class="soft">Usa la misma tienda en dos o más teléfonos: mercancía, ventas, fiados y caja. Para emparejarse usan internet; todo va cifrado y solo tus teléfonos lo pueden leer.</p><button type="button" id="parQ">Usar en otro teléfono</button>`;
+function parBotones(){const q=$('#parQ',dlg);if(!q)return;q.onclick=async()=>{if(par)return verQR();q.disabled=true;q.textContent='Preparando…';const ok=await parCrea();if(!q.isConnected||!dlg.open)return;if(ok)return verQR();q.disabled=false;q.textContent='Usar en otro teléfono';toast('No se pudo. Revisa tu internet e intenta otra vez.',5000)};
+ const x=$('#parX',dlg);if(x)x.onclick=parDeja}
+async function parCrea(){if(par)return par.listo;const s=hexa(crypto.getRandomValues(new Uint8Array(16))),yo=par={s,n:0,ops:[],listo:false};
+ try{const d=clon(S);COLS.forEach(k=>B[k]=clon(d[k]));const C=await candado(s);await parSubeFoto(C,0,d);if(par!==yo)return false;parC=C;yo.listo=true;parGuarda([]);parYa();return true}
+ catch(e){console.info('crea',String(e));if(par===yo){par=null;COLS.forEach(k=>B[k]=clon(S[k]))}return false}}
+function parDeja(){abre(`<div class="stackv">${cab('Dejar de compartir')}<p>Todo lo que hay se queda guardado en este teléfono.</p><button id="px1">Solo en este teléfono</button><button id="px2" class="bad">En todos, y borrar lo de internet</button><p class="soft">Si perdiste un teléfono, escoge la segunda y vuelve a unir los demás.</p></div>`);
+ $('#px1',dlg).onclick=()=>{const f=par?.ops.length;cierra();parFin(f?`Listo. ${f} ${f===1?'cambio':'cambios'} de este teléfono ya no les llegaron a los demás.`:undefined)};
+ $('#px2',dlg).onclick=()=>{if(par)mem.set(LS,'caja-borra',[...(mem.get(LS,'caja-borra')||[]),par.s]);cierra();parFin();parBorra()}}
+/* el segundo teléfono leyó el QR */
+function parUne(s){if(!NUBE||!APP)return toast('Actualiza Ventita para unir este teléfono.');if(par)return toast(par.s===s?'Este teléfono ya comparte esa tienda.':'Este teléfono ya comparte otra tienda. Primero deja de compartirla, en ajustes.',5000);
+ const hay=Object.keys(S.productos).length+Object.keys(S.dias).length+Object.keys(S.clientes).length+Object.keys(S.encargos).length;
+ abre(`<div class="stackv">${cab('Unir este teléfono')}<p>Vas a usar la misma tienda en los dos teléfonos: mercancía, ventas, fiados y caja.</p>${hay?`<p class="bad"><b>Ojo:</b> lo que tienes guardado en este teléfono se va a cambiar por lo de la otra tienda. No se juntan.</p><button id="pr">Guardar un respaldo primero</button>`:''}<button class="go" id="pu">Unir</button></div>`);
+ if(hay)$('#pr',dlg).onclick=()=>APP.respalda();let seg=!hay;const b=$('#pu',dlg);
+ b.onclick=async()=>{if(!seg){seg=true;b.textContent='Toca otra vez: se cambia todo lo de aquí';return}b.disabled=true;b.textContent='Uniendo…';const yo={s,n:0,ops:[],listo:false};let m='No se pudo. Revisa tu internet e intenta otra vez.';
+  try{const C=await candado(s),p=await nube(C,'GET','p');if(!p||p==='fin')m='Esa tienda ya no se comparte. Pide un código nuevo.';else{if(par)return;par=yo;parC=C;await parFoto(yo)}}catch(e){console.info('une',String(e));if(e.vieja)m='Actualiza Ventita en este teléfono para poder unirlo.'}
+  if(par===yo&&yo.listo){carro=[];mem.set(LS,'caja-carro',carro);cierra();toast('Listo. Los dos teléfonos ya usan la misma tienda.',5000);pinta();parYa();return}
+  if(par===yo){par=null;parC=null}b.disabled=false;b.textContent='Unir';toast(m,6000)}}
 
 /* ---------- códigos ---------- */
 function upce(c){const d=c.slice(1,7),l=d[5];const m=l<='2'?d.slice(0,2)+l+'0000'+d.slice(2,5):l==='3'?d.slice(0,3)+'00000'+d.slice(3,5):l==='4'?d.slice(0,4)+'00000'+d[4]:d.slice(0,5)+'0000'+l;return c[0]+m+c[7]}
@@ -360,7 +501,7 @@ const enCam=()=>vista==='vender'||vista==='inventario';
 const AYUDA='Pon el código dentro del cuadro';
 function pip(){navigator.userActivation?.hasBeenActive&&navigator.vibrate?.(50);const a=cam.audio;if(a?.state==='running'){const o=a.createOscillator(),g=a.createGain();o.frequency.value=1250;g.gain.value=.15;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.09)}
  $('#visor').classList.add('ok');setTimeout(()=>$('#visor').classList.remove('ok'),450)}
-function usaCodigo(c){pip();if(vista==='inventario')invCodigo(c);else vendeCodigo(c)}
+function usaCodigo(c){pip();const q=QRP.exec(c);if(q)return parUne(q[1].toLowerCase());if(vista==='inventario')invCodigo(c);else vendeCodigo(c)}
 function camVista(){const on=!!cam.flujo;$('#visor').hidden=!on;$('#camOn').hidden=on}
 function camPara(){casi(false);cam.vuelta++;cam.flujo?.getTracks().forEach(t=>t.stop());cam.flujo=null;$('#vid').srcObject=null;camVista()}
 async function camPrende(toque){
@@ -453,10 +594,12 @@ function miTienda(){if(!puede('config'))return;const c=conf();let color=c.toldo|
  ${campo('ttc','¿A cuánto compraste el dólar? (pesos)',c.tc,DEC+' placeholder="Pesos por 1 dólar"')}
  <button class="go">Guardar</button>
  ${APP?`<h3>Respaldo</h3><p class="soft">Todo se guarda en este iPhone. Si se pierde o borras el icono de Ventita, solo recuperas lo que hayas respaldado.</p>${copiasTexto()}<button type="button" id="resp">Guardar respaldo</button><button type="button" id="rest" class="link">Recuperar un respaldo</button><p class="soft">${APP.ultimoRespaldo()?'Último respaldo: '+esc(cuando(+APP.ultimoRespaldo())):'Todavía no has hecho un respaldo.'}</p><h3>Sin internet</h3><p class="soft">${esc(APP.sinRed())}</p>`:''}
- <p class="soft" style="font-size:13px">Ventita 2.5. Nombres y fotos de productos: Open Food Facts, Open Beauty Facts y Open Products Facts (<a style="color:inherit" href="licencias.txt" target="_blank">ODbL, CC BY-SA</a>).</p></form>`);
+ ${parHtml()}
+ <p class="soft" style="font-size:13px">Ventita 2.6. Nombres y fotos de productos: Open Food Facts, Open Beauty Facts y Open Products Facts (<a style="color:inherit" href="licencias.txt" target="_blank">ODbL, CC BY-SA</a>).</p></form>`);
  const sin=()=>pintaToldo(conf().toldo);alCerrar=sin;
  $('.colores',dlg).onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;color=b.dataset.t;dlg.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));pintaToldo(color)};
- if(APP){$('#resp',dlg).onclick=()=>APP.respalda();let s=0;$('#rest',dlg).onclick=e=>{if(!s){s=1;e.target.textContent='Esto reemplaza todo lo que hay. Toca otra vez para seguir';return}APP.recupera()}}
+ parBotones();
+ if(APP){$('#resp',dlg).onclick=()=>APP.respalda();let s=0;$('#rest',dlg).onclick=e=>{if(!s){s=1;e.target.textContent=(par?'Esto reemplaza todo lo de este teléfono y deja de compartir.':'Esto reemplaza todo lo que hay.')+' Toca otra vez para seguir';return}APP.recupera()}}
  envio(()=>{const tc=num(val('ttc'));if(val('ttc')&&!(tc>0))return mal('ttc','Escribe el precio del dólar en pesos.');
   escribe({k:'config',id:'tienda',m:'set',d:{...conf(),n:val('tnombre'),toldo:color,tc:tc||null}});cierra()})}
 let toldoYa='';
@@ -605,7 +748,7 @@ function producto(p,code='',despues){if(!puede('productos'))return;const e=!!p;c
   const costo=cambia?(usd==null?null:r2(usd*tc)):p.costo==null?null:peso&&otraU?r2(p.costo/pasa(1,p.u,u)):p.costo;
   const d={n,code:cod,pr:r2(pr),usd,costo,stock:hay,min,img,...(mon||p.mon?{mon:usd==null?null:mon||null}:{}),...(u||p.u?{u:u||null,uc:u?uc:null,et:!u?null:et&&hay>0?aprende({u,pr,usd},code,hay):p.et??null}:{})};
   const L=mon?[]:[...guardaTC(tc)];if(!e)mem.set(LS,'caja-moneda',mon);
-  if(e){const{stock:s,...resto}=d;L.push({k:'productos',id,m:'upd',d:s===(p.stock??null)?resto:d})}
+  if(e){const{stock:s,...resto}=d;L.push({k:'productos',id,m:'upd',...(s===(p.stock??null)?{d:resto}:{d,de:p.stock??null})})}
   else{L.push({k:'productos',id,m:'set',d});if(hay>0&&usd!=null)L.push(diaOp('b',uid(),{t:Date.now(),p:id,n,c:hay,usd,tc,...(mon?{mon}:{})}))}
   escribe(...L);cierra();
   if(APP&&!e&&!img&&!mia&&cod&&!et)fotoLuego(id,cod);
@@ -954,7 +1097,7 @@ if(APP)$('#copiar').textContent='Mandar resumen';
 /* ---------- arranque ---------- */
 const inicia=d=>{if(d?.carro?.length)carro=d.carro;ir(location.hash.slice(1)||d?.vista||'vender',false);camArranca()};
 inicia();
-const local=()=>{modo='local';if(APP){const t=JSON.parse(APP.todo());COLS.forEach(k=>{B[k]=t[k]||{};S[k]=clon(B[k])});pinta();
+const local=()=>{modo='local';if(APP){const t=JSON.parse(APP.todo());COLS.forEach(k=>{B[k]=t[k]||{};S[k]=clon(B[k])});parAbre(t);pinta();if(par)parYa();if(NUBE)parBorra();
 return}
  aviso('Modo de prueba: aquí no se guarda nada.');pinta()};
 local();

@@ -75,6 +75,7 @@ const huella=t=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<t.length;i++){const
 const DOS=/^(QR|Micro|RMQR|DataMatrix|Aztec|PDF|Compact)/,FIRMES=/^(EAN13|UPCA|Code128)$/;
 /* regresa {rawValue, format, lento}; lento = pide más lecturas iguales antes de darlo por bueno. s: ya quedó confirmado con la segunda lectura */
 function saca(t,f,s){t=t.trim();
+ if(/^VENTITA1[0-9A-F]{32}$/.test(t))return{rawValue:t,format:'qr',lento:true};   /* el de unir otro teléfono va completo */
  const corto=n=>{n=n.replace(/^0+/,'');return n.length<9?n.padStart(8,'0'):n.length<14?n.padStart(13,'0'):n};
  if(/^(EAN13|UPCA)$/.test(f))return{rawValue:t,format:'ean_13'};if(f==='EAN8')return{rawValue:t,format:'ean_8',lento:!s};if(f==='UPCE')return{rawValue:t,format:'upc_e',lento:!s};
  /* GS1: el número viene adentro, a veces con lote o caducidad: (01)07501… o …/01/07501… */
@@ -158,7 +159,7 @@ async function comparte(d,seguro){if(!navigator.share){try{await navigator.clipb
   avisa('No se pudo compartir');return false}}
 const hoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 /* el mismo archivo que hace la versión de Android: sirve para pasarse de uno a otro */
-async function hazRespaldo(){const usa=new Set(Object.values(datos.productos||{}).map(p=>p.img)),ids=(await tx(['fotos'],'readonly',t=>t.objectStore('fotos').getAllKeys())).filter(x=>usa.has(x)),p=['{"caja":1,"fecha":'+Date.now()+',"datos":'+JSON.stringify(JSON.stringify(datos))+',"fotos":{'];
+async function hazRespaldo(){const usa=new Set(Object.values(datos.productos||{}).map(p=>p.img)),ids=(await tx(['fotos'],'readonly',t=>t.objectStore('fotos').getAllKeys())).filter(x=>usa.has(x)),p=['{"caja":1,"fecha":'+Date.now()+',"datos":'+JSON.stringify(JSON.stringify({...datos,par:undefined}))+',"fotos":{'];
  for(let i=0,n=0;i<ids.length;i+=50){const g=IDBKeyRange.bound(ids[i],ids[Math.min(i+49,ids.length-1)]),[k,v]=await tx(['fotos'],'readonly',t=>{const s=t.objectStore('fotos'),a=s.getAllKeys(g),b=s.getAll(g);return()=>[a.result,b.result]}),l=[];
   k.forEach((x,j)=>{if(usa.has(x))l.push((n++?',':'')+JSON.stringify(x+'.jpg')+':"',aB64(v[j]),'"')});p.push(new Blob(l));if(i%500===450)avisa(`Preparando el respaldo… ${Math.round(i/ids.length*100)}%`,60000)}
  p.push('}}');const n='ventita-respaldo-'+hoy()+'.json',f=new File(p,n,{type:'application/json'});
@@ -176,7 +177,7 @@ async function leeRespaldo(f,guarda){const m=new Uint8Array(await f.slice(0,2).a
  const M=/,\s*"fotos"\s*:\s*\{/;while((i=b.search(M))<0&&await mas());
  const j=JSON.parse(i<0?b:b.slice(0,i)+'}');if(j.caja!==1||typeof j.datos!=='string')throw new Error('no es respaldo');
  const d=JSON.parse(j.datos),l=[];if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('no es respaldo');
- for(const k in d)for(const n in d[k]){if(!d[k][n]||typeof d[k][n]!=='object')throw new Error('no es respaldo');l.push({k,id:n,d:d[k][n]})}
+ for(const k in d)if(k!=='par')for(const n in d[k]){if(!d[k][n]||typeof d[k][n]!=='object')throw new Error('no es respaldo');l.push({k,id:n,d:d[k][n]})}
  if(i<0)return l;
  const R=/\s*,?\s*"([^"\\]{1,90})"\s*:\s*"([A-Za-z0-9+/=]*)"/y;let u=i+M.exec(b.slice(i,i+60))[0].length;
  for(;;){R.lastIndex=u;const m=R.exec(b);if(m){u=R.lastIndex;const k=/^([A-Za-z0-9-]{8,64})\.jpg$/.exec(m[1]);if(k&&m[2])g.push([k[1],deB64(m[2]).buffer]);if(g.length>=50){await guarda(g);g=[]}continue}
@@ -198,6 +199,9 @@ self.Nativo={
  guarda(t){const l=JSON.parse(t);l.forEach(pon);diario.push(l);anota();vuelca();return true},
  detecta,ajusta,acerca,catalogo,urlFoto,
  sinRed:()=>etapa==='lleno'?'Ventita funciona sin internet, pero no cupieron todas las fotos del catálogo.':etapa==='nombres'||etapa==='instala'?(usa!==CAT?'Ventita funciona sin internet. Está bajando productos nuevos.':`Todavía se está preparando${avance?`: ${avance}%`:''}. Déjala abierta con internet.`):etapa==='fotos'?`Ventita ya funciona sin internet. Faltan fotos del catálogo: va en ${avance}%.`:'Ventita está completa y funciona sin internet.',
+ fotosIds:async()=>JSON.stringify(await tx(['fotos'],'readonly',t=>t.objectStore('fotos').getAllKeys())),
+ async sacaFoto(i){const b=await leeFoto(i);return b?aB64(b):''},
+ async ponFoto(i,b){try{await tx(['fotos'],'readwrite',t=>{t.objectStore('fotos').put(deB64(b).buffer,i)});return true}catch(e){console.error('foto',e);return false}},
  async guardaFoto(b){const i=nuevoId();try{await tx(['fotos'],'readwrite',t=>{t.objectStore('fotos').put(deB64(b).buffer,i)});return i}catch(e){console.error('foto',e);return''}},
  busca(code,i){busca(code).catch(()=>({})).then(r=>self.__busca?.(i,r))},
  comparte(t){comparte({text:t})},
@@ -254,7 +258,17 @@ async function instala(){const W=navigator.serviceWorker;if(!W)return;
    if(r.active||await new Promise(f=>{const v=()=>{if(w.state==='activated')f(true);else if(w.state==='redundant')f(false)};w.addEventListener('statechange',v);v()})){listaRed=true;alDia(r);return}}catch(e){console.warn('instala',String(e))}
   await vuelveRed(Math.min(20000,3000*2**i))}}
 /* una versión nueva se baja sola y entra cuando no se está usando */
-function alDia(r){let visto=Date.now();D.addEventListener('visibilitychange',()=>{if(D.hidden)r.waiting?.postMessage('pasa');else if(Date.now()-visto>216e5){visto=Date.now();r.update().catch(()=>{})}})}
+function alDia(r){let visto=Date.now();D.addEventListener('visibilitychange',()=>{if(D.hidden)r.waiting?.postMessage('pasa');else if(Date.now()-visto>216e5){visto=Date.now();r.update().catch(()=>{})}});avisaNueva(r)}
+/* mientras baja una versión nueva se dice arriba, en el lugar del nombre: así ningún botón se mueve. Al terminar es un botón para ponerla ya */
+function avisaNueva(r){const W=navigator.serviceWorker;let a,pide=false,vista;
+ const pon=()=>{if(!a){a=el('<div id="nueva" role="status"><span></span><progress max="100" value="0"></progress><button type="button" class="go" hidden>Actualizar ahora</button></div>');a.querySelector('button').onclick=pasa;D.querySelector('header .wrap').append(a)}return a};
+ const quita=()=>{a?.remove();a=null},va=n=>{pon().querySelector('span').textContent=`Cargando nueva actualización: ${n}%`;a.querySelector('progress').value=n};
+ const lista=()=>{pon().querySelector('span').hidden=a.querySelector('progress').hidden=true;a.querySelector('button').hidden=false};
+ const recarga=()=>{LS.set('ventita-aviso','Ventita ya está actualizada.');location.reload()};
+ const pasa=()=>{if(pide)return;pide=true;a.querySelector('button').textContent='Actualizando…';if(!r.waiting)return recarga();W.addEventListener('controllerchange',recarga,{once:true});r.waiting.postMessage('pasa')};
+ const sigue=w=>{if(!w||w===vista)return;vista=w;const ve=()=>{if(w!==vista)return;if(w.state==='installing')va(0);else if(w.state==='redundant')quita();else lista()};w.addEventListener('statechange',ve);ve()};
+ W.addEventListener('message',e=>{if(e.data?.nueva>=0&&vista?.state==='installing')va(e.data.nueva)});W.startMessages?.();
+ r.addEventListener('updatefound',()=>sigue(r.installing));sigue(r.installing||r.waiting)}
 
 (async()=>{
  try{await carga()}catch(e){clearTimeout(tarda);console.error('carga',e);return muestra('nodatos')}   /* nunca se abre vacía si los datos no se pudieron leer */
